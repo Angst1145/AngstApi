@@ -1,0 +1,13 @@
+{
+  "database.enabled": true,
+  "database.host": "127.0.0.1",
+  "database.port": 3306,
+  "database.database": "angstapi",
+  "database.username": "root",
+  "database.password": "123456789",
+  "web.port": 8080,
+  "web.enabled": true,
+  "cache.enabled": true,
+  "cache.size": 1000,
+  "sync.interval": 60000
+}

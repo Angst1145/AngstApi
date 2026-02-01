@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AngstApi - 服务器数据监控</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3b82f6',
+                        secondary: '#64748b',
+                        success: '#10b981',
+                        danger: '#ef4444',
+                        warning: '#f59e0b',
+                        info: '#3b82f6',
+                        dark: '#1e293b',
+                        light: '#f8fafc'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif']
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.5s ease-in-out',
+                        'slide-up': 'slideUp 0.5s ease-in-out',
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite'
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' }
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(20px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .card-shadow {
+                box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            }
+            .card-hover {
+                transition: all 0.3s ease;
+            }
+            .card-hover:hover {
+                transform: translateY(-5px);
+                box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            }
+            .nav-link {
+                position: relative;
+            }
+            .nav-link::after {
+                content: '';
+                position: absolute;
+                bottom: -2px;
+                left: 0;
+                width: 0;
+                height: 2px;
+                background-color: theme('colors.primary');
+                transition: width 0.3s ease;
+            }
+            .nav-link:hover::after,
+            .nav-link.active::after {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen font-sans">
+    <!-- 顶部导航栏 -->
+    <header class="bg-white shadow-sm fixed top-0 left-0 right-0 z-50">
+        <div class="container mx-auto px-4 py-4 flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-primary to-blue-600 flex items-center justify-center">
+                    <i class="fa fa-server text-white text-xl"></i>
+                </div>
+                <h1 class="text-xl font-bold text-gray-800">AngstApi <span class="text-primary">监控面板</span></h1>
+            </div>
+            <div class="hidden md:flex items-center space-x-6">
+                <span class="text-sm text-gray-600" id="server-time">
+                    <i class="fa fa-clock-o mr-1"></i>
+                    <span id="current-time"></span>
+                </span>
+                <span class="text-sm text-gray-600" id="last-updated">
+                    <i class="fa fa-refresh mr-1"></i>
+                    最后更新: <span id="update-time"></span>
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- 侧边导航 -->
+    <div class="fixed left-0 top-16 bottom-0 w-64 bg-white shadow-md z-40 hidden md:block">
+        <nav class="py-6 px-4">
+            <div class="space-y-1">
+                <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 px-3">主菜单</h2>
+                <a href="#dashboard" class="nav-link active flex items-center px-3 py-2 text-sm font-medium text-gray-900 rounded-md bg-gray-50" data-section="dashboard">
+                    <i class="fa fa-dashboard w-5 h-5 mr-3 text-gray-500"></i>
+                    仪表盘
+                </a>
+                <a href="#players" class="nav-link flex items-center px-3 py-2 text-sm font-medium text-gray-600 rounded-md hover:bg-gray-50" data-section="players">
+                    <i class="fa fa-users w-5 h-5 mr-3 text-gray-400"></i>
+                    在线玩家
+                </a>
+                <a href="#economy" class="nav-link flex items-center px-3 py-2 text-sm font-medium text-gray-600 rounded-md hover:bg-gray-50" data-section="economy">
+                    <i class="fa fa-money w-5 h-5 mr-3 text-gray-400"></i>
+                    经济系统
+                </a>
+                <a href="#systems" class="nav-link flex items-center px-3 py-2 text-sm font-medium text-gray-600 rounded-md hover:bg-gray-50" data-section="systems">
+                    <i class="fa fa-cogs w-5 h-5 mr-3 text-gray-400"></i>
+                    游戏系统
+                </a>
+                <a href="#database" class="nav-link flex items-center px-3 py-2 text-sm font-medium text-gray-600 rounded-md hover:bg-gray-50" data-section="database">
+                    <i class="fa fa-database w-5 h-5 mr-3 text-gray-400"></i>
+                    数据库
+                </a>
+            </div>
+            
+            <div class="mt-8 space-y-1">
+                <h2 class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 px-3">系统</h2>
+                <a href="#settings" class="nav-link flex items-center px-3 py-2 text-sm font-medium text-gray-600 rounded-md hover:bg-gray-50" data-section="settings">
+                    <i class="fa fa-cog w-5 h-5 mr-3 text-gray-400"></i>
+                    设置
+                </a>
+                <a href="#about" class="nav-link flex items-center px-3 py-2 text-sm font-medium text-gray-600 rounded-md hover:bg-gray-50" data-section="about">
+                    <i class="fa fa-info-circle w-5 h-5 mr-3 text-gray-400"></i>
+                    关于
+                </a>
+            </div>
+        </nav>
+    </div>
+
+    <!-- 主内容区 -->
+    <main class="pt-16 md:pl-64 min-h-screen">
+        <div class="container mx-auto px-4 py-8">
+            <!-- 仪表盘 section -->
+            <section id="dashboard" class="section-content animate-fade-in">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-2xl font-bold text-gray-800">仪表盘</h2>
+                    <button class="flex items-center px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-colors" onclick="refreshAllData()">
+                        <i class="fa fa-refresh mr-2"></i>
+                        刷新数据
+                    </button>
+                </div>
+
+                <!-- 状态卡片 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                    <div class="bg-white rounded-xl card-shadow card-hover p-6 animate-slide-up">
+                        <div class="flex items-start justify-between">
+                            <div>
+                                <p class="text-sm font-medium text-gray-500">在线玩家</p>
+                                <h3 class="text-3xl font-bold text-gray-900 mt-1" id="online-players">--</h3>
+                                <p class="text-sm text-gray-500 mt-1">/ <span id="max-players">--</span> 最大</p>
+                            </div>
+                            <div class="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center">
+                                <i class="fa fa-users text-primary text-xl"></i>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl card-shadow card-hover p-6 animate-slide-up" style="animation-delay: 0.1s;">
+                        <div>
+                            <p class="text-sm font-medium text-gray-500">服务器版本</p>
+                            <h3 class="text-2xl font-bold text-gray-900 mt-1" id="server-version">--</h3>
+                            <p class="text-sm text-gray-500 mt-1">Minecraft 服务器</p>
+                        </div>
+                        <div class="w-12 h-12 rounded-full bg-purple-100 flex items-center justify-center">
+                            <i class="fa fa-code-fork text-purple-600 text-xl"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl card-shadow card-hover p-6 animate-slide-up" style="animation-delay: 0.2s;">
+                        <div>
+                            <p class="text-sm font-medium text-gray-500">数据库状态</p>
+                            <h3 class="text-2xl font-bold text-gray-900 mt-1" id="database-status">--</h3>
+                            <p class="text-sm text-gray-500 mt-1">连接状态</p>
+                        </div>
+                        <div class="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center">
+                            <i class="fa fa-database text-success text-xl"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl card-shadow card-hover p-6 animate-slide-up" style="animation-delay: 0.3s;">
+                        <div>
+                            <p class="text-sm font-medium text-gray-500">系统负载</p>
+                            <h3 class="text-2xl font-bold text-gray-900 mt-1" id="system-load">--%</h3>
+                            <p class="text-sm text-gray-500 mt-1">服务器负载</p>
+                        </div>
+                        <div class="w-12 h-12 rounded-full bg-yellow-100 flex items-center justify-center">
+                            <i class="fa fa-tachometer text-warning text-xl"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 图表区域 -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+                    <div class="bg-white rounded-xl card-shadow p-6 animate-slide-up">
+                        <h3 class="text-lg font-semibold text-gray-800 mb-4">玩家在线趋势</h3>
+                        <div class="h-64">
+                            <canvas id="player-chart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl card-shadow p-6 animate-slide-up">
+                        <h3 class="text-lg font-semibold text-gray-800 mb-4">系统资源使用</h3>
+                        <div class="h-64">
+                            <canvas id="resource-chart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 服务器信息 -->
+                <div class="bg-white rounded-xl card-shadow p-6 animate-slide-up">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-4">服务器信息</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div>
+                            <h4 class="text-sm font-medium text-gray-500 mb-3">基本信息</h4>
+                            <ul class="space-y-3">
+                                <li class="flex justify-between">
+                                    <span class="text-gray-500">服务器版本:</span>
+                                    <span class="font-medium text-gray-900" id="detail-version">--</span>
+                                </li>
+                                <li class="flex justify-between">
+                                    <span class="text-gray-500">服务器描述:</span>
+                                    <span class="font-medium text-gray-900" id="server-motd">--</span>
+                                </li>
+                                <li class="flex justify-between">
+                                    <span class="text-gray-500">当前时间:</span>
+                                    <span class="font-medium text-gray-900" id="detail-time">--</span>
+                                </li>
+                            </ul>
+                        </div>
+                        <div>
+                            <h4 class="text-sm font-medium text-gray-500 mb-3">经济系统</h4>
+                            <ul class="space-y-3">
+                                <li class="flex justify-between">
+                                    <span class="text-gray-500">金币系统:</span>
+                                    <span class="font-medium text-gray-900" id="coin-system-status">--</span>
+                                </li>
+                                <li class="flex justify-between">
+                                    <span class="text-gray-500">点卷系统:</span>
+                                    <span class="font-medium text-gray-900" id="point-system-status">--</span>
+                                </li>
+                            </ul>
+                        </div>
+                        <div>
+                            <h4 class="text-sm font-medium text-gray-500 mb-3">其他系统</h4>
+                            <ul class="space-y-3">
+                                <li class="flex justify-between">
+                                    <span class="text-gray-500">计分板系统:</span>
+                                    <span class="font-medium text-gray-900" id="scoreboard-system-status">--</span>
+                                </li>
+                                <li class="flex justify-between">
+                                    <span class="text-gray-500">Tab系统:</span>
+                                    <span class="font-medium text-gray-900" id="tab-system-status">--</span>
+                                </li>
+                                <li class="flex justify-between">
+                                    <span class="text-gray-500">称号系统:</span>
+                                    <span class="font-medium text-gray-900" id="title-system-status">--</span>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 玩家 section -->
+            <section id="players" class="section-content hidden animate-fade-in">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-2xl font-bold text-gray-800">在线玩家</h2>
+                    <div class="flex space-x-3">
+                        <div class="relative">
+                            <input type="text" placeholder="搜索玩家..." class="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent">
+                            <i class="fa fa-search absolute left-3 top-3 text-gray-400"></i>
+                        </div>
+                        <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-colors">
+                            <i class="fa fa-refresh mr-2"></i>
+                            刷新
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl card-shadow overflow-hidden mb-8">
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th scope="col" class="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        玩家
+                                    </th>
+                                    <th scope="col" class="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        UUID
+                                    </th>
+                                    <th scope="col" class="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        健康值
+                                    </th>
+                                    <th scope="col" class="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        饥饿值
+                                    </th>
+                                    <th scope="col" class="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        等级
+                                    </th>
+                                    <th scope="col" class="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        维度
+                                    </th>
+                                    <th scope="col" class="px-6 py-4 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        操作
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-gray-200" id="players-table-body">
+                                <tr>
+                                    <td colspan="7" class="px-6 py-12 text-center text-gray-500">
+                                        <i class="fa fa-spinner fa-spin mr-2"></i> 加载中...
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 玩家统计 -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="bg-white rounded-xl card-shadow p-6">
+                        <h3 class="text-lg font-semibold text-gray-800 mb-4">玩家统计</h3>
+                        <div class="h-64">
+                            <canvas id="player-stats-chart"></canvas>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-xl card-shadow p-6">
+                        <h3 class="text-lg font-semibold text-gray-800 mb-4">玩家分布</h3>
+                        <div class="h-64">
+                            <canvas id="player-distribution-chart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 经济系统 section -->
+            <section id="economy" class="section-content hidden animate-fade-in">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-2xl font-bold text-gray-800">经济系统</h2>
+                    <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-colors">
+                        <i class="fa fa-refresh mr-2"></i>
+                        刷新
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                    <!-- 金币系统 -->
+                    <div class="bg-white rounded-xl card-shadow p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-semibold text-gray-800">金币系统</h3>
+                            <div class="w-10 h-10 rounded-full bg-yellow-100 flex items-center justify-center">
+                                <i class="fa fa-money text-yellow-600"></i>
+                            </div>
+                        </div>
+                        <div class="space-y-6">
+                            <div>
+                                <h4 class="text-sm font-medium text-gray-500 mb-3">玩家金币排行</h4>
+                                <div class="space-y-3" id="coin-ranking">
+                                    <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                                        <div class="flex items-center space-x-3">
+                                            <div class="w-8 h-8 rounded-full bg-yellow-200 flex items-center justify-center font-bold text-yellow-600">1</div>
+                                            <div>
+                                                <p class="font-medium text-gray-900">玩家1</p>
+                                                <p class="text-sm text-gray-500">UUID: xxxxx</p>
+                                            </div>
+                                        </div>
+                                        <div class="text-right">
+                                            <p class="font-bold text-yellow-600">10,000 金币</p>
+                                            <p class="text-xs text-gray-500">排名 #1</p>
+                                        </div>
+                                    </div>
+                                    <!-- 更多排行项 -->
+                                </div>
+                            </div>
+                            <div>
+                                <h4 class="text-sm font-medium text-gray-500 mb-3">金币交易统计</h4>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div class="p-3 bg-gray-50 rounded-lg">
+                                        <p class="text-xs text-gray-500">总金币量</p>
+                                        <p class="font-bold text-gray-900">--</p>
+                                    </div>
+                                    <div class="p-3 bg-gray-50 rounded-lg">
+                                        <p class="text-xs text-gray-500">今日交易</p>
+                                        <p class="font-bold text-gray-900">--</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 点卷系统 -->
+                    <div class="bg-white rounded-xl card-shadow p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-semibold text-gray-800">点卷系统</h3>
+                            <div class="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center">
+                                <i class="fa fa-diamond text-purple-600"></i>
+                            </div>
+                        </div>
+                        <div class="space-y-6">
+                            <div>
+                                <h4 class="text-sm font-medium text-gray-500 mb-3">玩家点卷排行</h4>
+                                <div class="space-y-3" id="point-ranking">
+                                    <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                                        <div class="flex items-center space-x-3">
+                                            <div class="w-8 h-8 rounded-full bg-purple-200 flex items-center justify-center font-bold text-purple-600">1</div>
+                                            <div>
+                                                <p class="font-medium text-gray-900">玩家1</p>
+                                                <p class="text-sm text-gray-500">UUID: xxxxx</p>
+                                            </div>
+                                        </div>
+                                        <div class="text-right">
+                                            <p class="font-bold text-purple-600">5,000 点卷</p>
+                                            <p class="text-xs text-gray-500">排名 #1</p>
+                                        </div>
+                                    </div>
+                                    <!-- 更多排行项 -->
+                                </div>
+                            </div>
+                            <div>
+                                <h4 class="text-sm font-medium text-gray-500 mb-3">兑换码统计</h4>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div class="p-3 bg-gray-50 rounded-lg">
+                                        <p class="text-xs text-gray-500">有效兑换码</p>
+                                        <p class="font-bold text-gray-900">--</p>
+                                    </div>
+                                    <div class="p-3 bg-gray-50 rounded-lg">
+                                        <p class="text-xs text-gray-500">今日兑换</p>
+                                        <p class="font-bold text-gray-900">--</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 经济趋势 -->
+                <div class="bg-white rounded-xl card-shadow p-6">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-4">经济趋势</h3>
+                    <div class="h-80">
+                        <canvas id="economy-chart"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 游戏系统 section -->
+            <section id="systems" class="section-content hidden animate-fade-in">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-2xl font-bold text-gray-800">游戏系统</h2>
+                    <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-colors">
+                        <i class="fa fa-refresh mr-2"></i>
+                        刷新
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                    <!-- 计分板系统 -->
+                    <div class="bg-white rounded-xl card-shadow p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-semibold text-gray-800">计分板系统</h3>
+                            <div class="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
+                                <i class="fa fa-list-ol text-green-600"></i>
+                            </div>
+                        </div>
+                        <div class="space-y-4" id="scoreboard-list">
+                            <div class="p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
+                                <div class="flex justify-between items-start">
+                                    <div>
+                                        <h4 class="font-medium text-gray-900">默认计分板</h4>
+                                        <p class="text-sm text-gray-500">ID: default</p>
+                                    </div>
+                                    <span class="px-2 py-1 text-xs font-medium text-green-800 bg-green-100 rounded-full">激活</span>
+                                </div>
+                                <div class="mt-3 space-y-2">
+                                    <div class="flex justify-between text-sm">
+                                        <span class="text-gray-500">标题:</span>
+                                        <span class="text-gray-900">服务器信息</span>
+                                    </div>
+                                    <div class="flex justify-between text-sm">
+                                        <span class="text-gray-500">行数:</span>
+                                        <span class="text-gray-900">6</span>
+                                    </div>
+                                    <div class="flex justify-between text-sm">
+                                        <span class="text-gray-500">显示玩家:</span>
+                                        <span class="text-gray-900">12</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <!-- 更多计分板 -->
+                        </div>
+                    </div>
+
+                    <!-- Tab系统 -->
+                    <div class="bg-white rounded-xl card-shadow p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-semibold text-gray-800">Tab系统</h3>
+                            <div class="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center">
+                                <i class="fa fa-table text-blue-600"></i>
+                            </div>
+                        </div>
+                        <div class="space-y-4" id="tab-list">
+                            <div class="p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
+                                <div class="flex justify-between items-start">
+                                    <div>
+                                        <h4 class="font-medium text-gray-900">默认Tab列表</h4>
+                                        <p class="text-sm text-gray-500">ID: default</p>
+                                    </div>
+                                    <span class="px-2 py-1 text-xs font-medium text-blue-800 bg-blue-100 rounded-full">激活</span>
+                                </div>
+                                <div class="mt-3 space-y-2">
+                                    <div class="flex justify-between text-sm">
+                                        <span class="text-gray-500">头部:</span>
+                                        <span class="text-gray-900 truncate max-w-xs">欢迎来到服务器</span>
+                                    </div>
+                                    <div class="flex justify-between text-sm">
+                                        <span class="text-gray-500">底部:</span>
+                                        <span class="text-gray-900 truncate max-w-xs">在线: {online}/{max}</span>
+                                    </div>
+                                    <div class="flex justify-between text-sm">
+                                        <span class="text-gray-500">显示玩家:</span>
+                                        <span class="text-gray-900">12</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <!-- 更多Tab列表 -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 称号系统 -->
+                <div class="bg-white rounded-xl card-shadow p-6 mb-8">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-semibold text-gray-800">称号系统</h3>
+                        <div class="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
+                            <i class="fa fa-trophy text-red-600"></i>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4" id="title-list">
+                        <div class="p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors text-center">
+                            <div class="w-16 h-16 mx-auto mb-3 rounded-full bg-yellow-100 flex items-center justify-center">
+                                <i class="fa fa-crown text-yellow-600 text-2xl"></i>
+                            </div>
+                            <h4 class="font-medium text-gray-900">服务器管理员</h4>
+                            <p class="text-sm text-gray-500 mt-1">ID: admin</p>
+                            <p class="text-xs text-gray-500 mt-1">使用人数: 2</p>
+                        </div>
+                        <!-- 更多称号 -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- 数据库 section -->
+            <section id="database" class="section-content hidden animate-fade-in">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-2xl font-bold text-gray-800">数据库</h2>
+                    <div class="flex space-x-3">
+                        <button class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 transition-colors">
+                            <i class="fa fa-refresh mr-2"></i>
+                            刷新
+                        </button>
+                        <button class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors">
+                            <i class="fa fa-database mr-2"></i>
+                            备份
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <div class="bg-white rounded-xl card-shadow p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-semibold text-gray-800">连接状态</h3>
+                            <div class="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
+                                <i class="fa fa-check text-green-600"></i>
+                            </div>
+                        </div>
+                        <div class="space-y-3">
+                            <div class="flex justify-between">
+                                <span class="text-gray-500">连接状态:</span>
+                                <span class="font-medium text-green-600">已连接</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-500">数据库类型:</span>
+                                <span class="font-medium text-gray-900">MySQL</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-500">连接池大小:</span>
+                                <span class="font-medium text-gray-900">10</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-500">活跃连接:</span>
+                                <span class="font-medium text-gray-900">2</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl card-shadow p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-semibold text-gray-800">性能</h3>
+                            <div class="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center">
+                                <i class="fa fa-tachometer text-blue-600"></i>
+                            </div>
+                        </div>
+                        <div class="space-y-3">
+                            <div class="flex justify-between">
+                                <span class="text-gray-500">查询响应时间:</span>
+                                <span class="font-medium text-gray-900">5ms</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-500">今日查询数:</span>
+                                <span class="font-medium text-gray-900">1,245</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-500">缓存命中率:</span>
+                                <span class="font-medium text-gray-900">98%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl card-shadow p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-semibold text-gray-800">存储</h3>
+                            <div class="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center">
+                                <i class="fa fa-hdd-o text-purple-600"></i>
+                            </div>
+                        </div>
+                        <div class="space-y-3">
+                            <div class="flex justify-between">
+                                <span class="text-gray-500">数据库大小:</span>
+                                <span class="font-medium text-gray-900">128MB</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-500">表数量:</span>
+                                <span class="font-medium text-gray-900">8</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-500">索引大小:</span>
+                                <span class="font-medium text-gray-900">16MB</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 数据库表 -->
+                <div class="bg-white rounded-xl card-shadow overflow-hidden mb-8">
+                    <div class="p-6 border-b border-gray-200">
+                        <h3 class="text-lg font-semibold text-gray-800">数据库表</h3>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th scope="col" class="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        表名
+                                    </th>
+                                    <th scope="col" class="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        行数
+                                    </th>
+                                    <th scope="col" class="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        大小
+                                    </th>
+                                    <th scope="col" class="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        最后修改
+                                    </th>
+                                    <th scope="col" class="px-6 py-4 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                        操作
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-gray-200">
+                                <tr>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="text-sm font-medium text-gray-900">players</div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="text-sm text-gray-900">124</div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="text-sm text-gray-900">45KB</div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="text-sm text-gray-900">2024-01-01 12:00:00</div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                        <a href="#" class="text-primary hover:text-blue-600 mr-3">查看</a>
+                                        <a href="#" class="text-gray-600 hover:text-gray-900">优化</a>
+                                    </td>
+                                </tr>
+                                <!-- 更多表 -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- 页脚 -->
+    <footer class="bg-white border-t border-gray-200 py-6 mt-12">
+        <div class="container mx-auto px-4">
+            <div class="flex flex-col md:flex-row justify-between items-center">
+                <div class="mb-4 md:mb-0">
+                    <p class="text-sm text-gray-500">© 2024 AngstApi. 保留所有权利。</p>
+                </div>
+                <div class="flex space-x-6">
+                    <a href="#" class="text-sm text-gray-500 hover:text-gray-900">
+                        <i class="fa fa-github mr-1"></i>
+                        GitHub
+                    </a>
+                    <a href="#" class="text-sm text-gray-500 hover:text-gray-900">
+                        <i class="fa fa-book mr-1"></i>
+                        文档
+                    </a>
+                    <a href="#" class="text-sm text-gray-500 hover:text-gray-900">
+                        <i class="fa fa-support mr-1"></i>
+                        支持
+                    </a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- JavaScript -->
+    <script>
+        // 页面加载完成后执行
+        document.addEventListener('DOMContentLoaded', function() {
+            // 初始化导航
+            initNavigation();
+            
+            // 初始化时间显示
+            initTimeDisplay();
+            
+            // 初始化图表
+            initCharts();
+            
+            // 加载数据
+            loadAllData();
+            
+            // 每30秒自动刷新数据
+            setInterval(loadAllData, 30000);
+        });
+
+        // 初始化导航
+        function initNavigation() {
+            const navLinks = document.querySelectorAll('.nav-link');
+            const sections = document.querySelectorAll('.section-content');
+            
+            navLinks.forEach(link => {
+                link.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    
+                    // 移除所有活动状态
+                    navLinks.forEach(l => l.classList.remove('active'));
+                    sections.forEach(s => s.classList.add('hidden'));
+                    
+                    // 添加当前活动状态
+                    this.classList.add('active');
+                    
+                    // 显示对应 section
+                    const sectionId = this.getAttribute('data-section');
+                    const section = document.getElementById(sectionId);
+                    section.classList.remove('hidden');
+                });
+            });
+        }
+
+        // 初始化时间显示
+        function initTimeDisplay() {
+            function updateTime() {
+                const now = new Date();
+                const timeString = now.toLocaleString('zh-CN', {
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit'
+                });
+                
+                document.getElementById('current-time').textContent = timeString;
+                document.getElementById('detail-time').textContent = timeString;
+            }
+            
+            updateTime();
+            setInterval(updateTime, 1000);
+        }
+
+        // 初始化图表
+        function initCharts() {
+            // 玩家在线趋势图
+            const playerCtx = document.getElementById('player-chart').getContext('2d');
+            const playerChart = new Chart(playerCtx, {
+                type: 'line',
+                data: {
+                    labels: ['00:00', '04:00', '08:00', '12:00', '16:00', '20:00'],
+                    datasets: [{
+                        label: '在线玩家数',
+                        data: [5, 2, 8, 15, 12, 8],
+                        borderColor: '#3b82f6',
+                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    }
+                }
+            });
+
+            // 资源使用图
+            const resourceCtx = document.getElementById('resource-chart').getContext('2d');
+            const resourceChart = new Chart(resourceCtx, {
+                type: 'bar',
+                data: {
+                    labels: ['CPU', '内存', '磁盘', '网络'],
+                    datasets: [{
+                        label: '使用百分比',
+                        data: [45, 60, 30, 25],
+                        backgroundColor: [
+                            '#3b82f6',
+                            '#10b981',
+                            '#f59e0b',
+                            '#ef4444'
+                        ]
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    }
+                }
+            });
+        }
+
+        // 加载所有数据
+        async function loadAllData() {
+            try {
+                // 获取服务器数据
+                const serverDataResponse = await fetch('/api/server/data');
+                const serverData = await serverDataResponse.json();
+                
+                // 更新服务器状态
+                document.getElementById('online-players').textContent = serverData.onlinePlayers || '--';
+                document.getElementById('max-players').textContent = serverData.maxPlayers || '--';
+                document.getElementById('server-version').textContent = serverData.version || '--';
+                document.getElementById('server-motd').textContent = serverData.motd || '--';
+                document.getElementById('detail-version').textContent = serverData.version || '--';
+                
+                // 更新数据库状态
+                const dbConnected = serverData.databaseConnected;
+                document.getElementById('database-status').textContent = dbConnected ? '已连接' : '未连接';
+                document.getElementById('database-status').className = dbConnected ? 'font-bold text-success' : 'font-bold text-danger';
+                
+                // 获取玩家数据
+                const playersResponse = await fetch('/api/players');
+                const players = await playersResponse.json();
+                
+                // 更新玩家列表
+                updatePlayersTable(players);
+                
+                // 获取经济系统数据
+                try {
+                    const coinResponse = await fetch('/api/economy/coins');
+                    const coinData = await coinResponse.json();
+                    updateCoinData(coinData);
+                } catch (error) {
+                    console.error('加载金币数据失败:', error);
+                }
+                
+                try {
+                    const pointResponse = await fetch('/api/economy/points');
+                    const pointData = await pointResponse.json();
+                    updatePointData(pointData);
+                } catch (error) {
+                    console.error('加载点卷数据失败:', error);
+                }
+                
+                // 获取系统状态
+                updateSystemStatus();
+                
+                // 更新最后更新时间
+                const now = new Date();
+                const updateTime = now.toLocaleString('zh-CN', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit'
+                });
+                document.getElementById('update-time').textContent = updateTime;
+                
+            } catch (error) {
+                console.error('加载数据失败:', error);
+            }
+        }
+
+        // 更新金币数据
+        function updateCoinData(coinData) {
+            const coinRanking = document.getElementById('coin-ranking');
+            if (coinRanking) {
+                const players = coinData.players || [];
+                if (players.length > 0) {
+                    coinRanking.innerHTML = players.map((player, index) => `
+                        <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-8 h-8 rounded-full bg-yellow-200 flex items-center justify-center font-bold text-yellow-600">${index + 1}</div>
+                                <div>
+                                    <p class="font-medium text-gray-900">${player.name}</p>
+                                    <p class="text-sm text-gray-500">UUID: ${player.uuid.substring(0, 8)}...</p>
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <p class="font-bold text-yellow-600">${player.balance.toLocaleString()} 金币</p>
+                                <p class="text-xs text-gray-500">排名 #${index + 1}</p>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+            }
+        }
+
+        // 更新点卷数据
+        function updatePointData(pointData) {
+            const pointRanking = document.getElementById('point-ranking');
+            if (pointRanking) {
+                const players = pointData.players || [];
+                if (players.length > 0) {
+                    pointRanking.innerHTML = players.map((player, index) => `
+                        <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-8 h-8 rounded-full bg-purple-200 flex items-center justify-center font-bold text-purple-600">${index + 1}</div>
+                                <div>
+                                    <p class="font-medium text-gray-900">${player.name}</p>
+                                    <p class="text-sm text-gray-500">UUID: ${player.uuid.substring(0, 8)}...</p>
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <p class="font-bold text-purple-600">${player.points.toLocaleString()} 点卷</p>
+                                <p class="text-xs text-gray-500">排名 #${index + 1}</p>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+            }
+        }
+
+        // 更新系统状态
+        function updateSystemStatus() {
+            // 更新经济系统状态
+            document.getElementById('coin-system-status').textContent = '已启用';
+            document.getElementById('point-system-status').textContent = '已启用';
+            
+            // 更新其他系统状态
+            document.getElementById('scoreboard-system-status').textContent = '已启用';
+            document.getElementById('tab-system-status').textContent = '已启用';
+            document.getElementById('title-system-status').textContent = '已启用';
+        }
+
+        // 更新玩家表格
+        function updatePlayersTable(players) {
+            const tableBody = document.getElementById('players-table-body');
+            
+            if (players.length > 0) {
+                tableBody.innerHTML = players.map(player => `
+                    <tr>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="flex items-center">
+                                <div class="flex-shrink-0 h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center">
+                                    <span class="text-sm font-medium text-gray-900">${player.name.charAt(0)}</span>
+                                </div>
+                                <div class="ml-4">
+                                    <div class="text-sm font-medium text-gray-900">${player.name}</div>
+                                    <div class="text-sm text-gray-500">${player.uuid.substring(0, 8)}...</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="text-sm text-gray-900 truncate max-w-xs">${player.uuid}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="flex items-center">
+                                <div class="w-16 bg-gray-200 rounded-full h-2.5">
+                                    <div class="bg-green-600 h-2.5 rounded-full" style="width: ${(player.health / 20) * 100}%"></div>
+                                </div>
+                                <span class="ml-2 text-sm text-gray-900">${player.health.toFixed(1)}/20</span>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="flex items-center">
+                                <div class="w-16 bg-gray-200 rounded-full h-2.5">
+                                    <div class="bg-yellow-600 h-2.5 rounded-full" style="width: ${(player.food / 20) * 100}%"></div>
+                                </div>
+                                <span class="ml-2 text-sm text-gray-900">${player.food}/20</span>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="text-sm text-gray-900">${player.level}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="text-sm text-gray-900 truncate max-w-xs">${player.dimension}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                            <a href="#" class="text-primary hover:text-blue-600 mr-3">查看</a>
+                            <a href="#" class="text-gray-600 hover:text-gray-900">操作</a>
+                        </td>
+                    </tr>
+                `).join('');
+            } else {
+                tableBody.innerHTML = `
+                    <tr>
+                        <td colspan="7" class="px-6 py-12 text-center text-gray-500">
+                            <i class="fa fa-info-circle mr-2"></i> 暂无在线玩家
+                        </td>
+                    </tr>
+                `;
+            }
+        }
+
+        // 刷新所有数据
+        function refreshAllData() {
+            loadAllData();
+        }
+    </script>
+</body>
+</html>

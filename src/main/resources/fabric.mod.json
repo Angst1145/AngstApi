@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "angstapi",
+  "version": "${version}",
+  "name": "AngstApi",
+  "description": "",
+  "authors": [],
+  "contact": {},
+  "license": "All-Rights-Reserved",
+  "icon": "assets/angstapi/icon.png",
+  "environment": "server",
+  "entrypoints": {
+    "fabric-datagen": [
+      "angst.angstapi.client.AngstapiDataGenerator"
+    ],
+    "main": [
+      "angst.angstapi.Angstapi"
+    ]
+  },
+  "mixins": [
+    "angstapi.mixins.json",
+    {
+      "config": "angstapi.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version}"
+  }
+}
